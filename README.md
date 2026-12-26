@@ -13,11 +13,21 @@ Launch Linkglass directly. The native engine works independently of Chrome and r
 * The generic adapter works with an IPv4 gateway. Windows IP Helper provides addresses and link-layer identifiers from the selected interface's neighbor cache. Linkglass excludes this PC, the gateway and multicast addresses. Reachable is the Windows neighbor state. Cached rows can be offline, and quiet or isolated clients may be absent. The list is capped at 1,024 input entries.
 * The JioFiber adapter recognizes known Jio Home Gateway page titles. Identification is a hint. It cannot authenticate the provider or distinguish every Jio product. Unknown titles, blocked HTTP and other gateways use the generic adapter.
 * Every five minutes and on a network change, the engine requests the private gateway's public HTTP root directly. It reads up to 16 KiB in memory without credentials, cookies or redirects. Every ten seconds it samples the neighbor cache and attempts one ICMP echo to the private gateway. A missing ping response can mean the gateway filters ICMP.
-* The default mode has no browser integration or pipe listener. Neither adapter reads the authenticated router client table or provider balance. The Windows traffic counters include only this PC. Router-wide clients and billed usage remain separate capabilities.
+* The default mode has no pipe listener. The optional Jio account window displays the provider site separately. Neither native adapter reads the authenticated router client table or provider balance. The Windows traffic counters include only this PC. Router-wide clients and billed usage remain separate capabilities.
 
 The adapter contract in `src/engine.rs` maps a public identification hint to a profile. The worker publishes network-scoped reports. The Rune view in `src/router.rs` rejects stale data via the state update in `src/main.rs`. Use `--scene router` for a synthetic preview.
 
 ![Router view with synthetic data](router.png)
+
+## Jio account window (experimental)
+
+Extract the complete Windows artifact. On a recognized Jio gateway, choose **Jio account** or open `Linkglass.Jio.exe` directly. The window uses the Microsoft Edge WebView2 runtime and requires no extension. Sign in on Jio.com and select Fiber. [Jio documents My Plans and Check Usage](https://www.jio.com/help/faq/jiofiber/services/myjio/). On recognized self-care dashboard pages you can enable a five-minute page reload. The timer stops on a URL change, navigation failure or window close. It cannot keep an expired session alive.
+
+This is a hosted account view. It does not extract usage into the native charts or authenticate the router. Jio documents its [full client list in MyJio](https://www.jio.com/help/faq/jiofiber/manage-jiofiber/device/how-do-i-check-how-many-devices-are-connected-to-my-jio-home-gateway/). Web availability and the authenticated page layouts require verification on your account.
+
+WebView2 stores its own site data under `%LOCALAPPDATA%\Linkglass\JioWeb`. Sign out on Jio.com and use **Clear session** to erase that profile's browsing data. Only HTTPS top-level navigation on jio.com and www.jio.com is allowed. Redirects to other hosts, new windows, downloads, autofill and password saving are disabled. The host never reads form fields or cookies.
+
+Developers can build the window with .NET Framework MSBuild using `portal/Linkglass.Jio.proj`. The project expects Microsoft.Web.WebView2 1.0.3912.50 in the local NuGet cache or an explicit `SdkRoot` pointing to the expanded package. The Windows workflow includes the runtime loader and notices. The Rust-only build works independently.
 
 ## Optional browser companion
 
