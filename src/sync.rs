@@ -28,3 +28,40 @@ pub fn listen() -> mpsc::Receiver<Message> {
     });
     rx
 }
+
+#[cfg(test)]
+#[test]
+fn native_host_round_trip() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let Some(host) = std::env::var_os("LINKGLASS_TEST_HOST") else {
+        return;
+    };
+    let rx = listen();
+    let mut home = crate::home::Home::default();
+    for data in [
+        r#"{"source":"www.jio.com","kind":"usage","rows":["Used 11 GB"]}"#,
+        r#"{"source":"192.0.2.1","kind":"devices","rows":["TV 192.0.2.3"]}"#,
+        r#"{"source":"www.jio.com","kind":"usage","rows":["Used 12 GB"]}"#,
+        r#"{"source":"192.0.2.1","kind":"devices","rows":["TV 192.0.2.3","Phone 192.0.2.4"]}"#,
+    ] {
+        let mut child = Command::new(&host)
+            .arg("chrome-extension://geddnpcgmnkaailhoihcpeakgkleeffd/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(&(data.len() as u32).to_le_bytes()).unwrap();
+        input.write_all(data.as_bytes()).unwrap();
+        drop(input);
+        let message = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(message.data, data.as_bytes());
+        message
+            .reply
+            .send(home.sync(&message.data, "192.0.2.1"))
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.stdout, b"\x04\0\0\0true");
+    }
+}

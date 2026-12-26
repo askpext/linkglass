@@ -8,7 +8,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+      - run: node sync-test.mjs
+      - run: cargo build --locked --bin linkglass-sync
       - run: cargo test --locked
+        env:
+          LINKGLASS_TEST_HOST: target/debug/linkglass-sync.exe
       - run: cargo build --locked
       - run: |
           $p = Start-Process target/debug/linkglass.exe -ArgumentList '--scene demo --snap preview.png --tree tree.json' -Wait -PassThru

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+body{background:#10191b;color:#eef8f6;width:302px;padding:12px;font:14px/1.45 system-ui}
+h2{color:#7debc3;margin:0}button{width:100%;padding:9px;border:0;background:#294341;color:#97f8d6;font:600 14px system-ui;border-radius:8px;cursor:pointer}
+p{color:#bfcbcf}small{display:block;margin:7px 0 16px}#stop{background:#313639;color:white}
+</style>
+<h2>Linkglass Sync</h2>
+<p>Open a signed-in dashboard in a dedicated tab. Highlight the usage card or the complete client table, then pair. Paired tabs reload every two minutes.</p>
+<button id="usage">Pair JioFiber usage</button><small id="usageStatus"></small>
+<button id="devices">Pair router devices</button><small id="devicesStatus"></small>
+<button id="stop">Stop both</button>
+<p id="result" role="status"></p>
+<script src="popup.js"></script>
