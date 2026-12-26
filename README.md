@@ -6,11 +6,24 @@ The dashboard prefers connected Wi-Fi, then Ethernet, with an IPv4 gateway. It s
 
 Rates are calculated from adapter counters every two seconds. The chart resets when the adapter, gateway or SSID changes, a counter resets or a long gap occurs. Adapter totals can include traffic from before the app started. Link speed is the negotiated rate.
 
-## Home network
+## Router view
+
+Launch Linkglass directly. The native engine works independently of Chrome and requires no account setup. **This PC** switches to the adapter traffic and radio view.
+
+* The generic adapter works with an IPv4 gateway. Windows IP Helper provides addresses and link-layer identifiers from the selected interface's neighbor cache. Linkglass excludes this PC, the gateway and multicast addresses. Reachable is the Windows neighbor state. Cached rows can be offline, and quiet or isolated clients may be absent. The list is capped at 1,024 input entries.
+* The JioFiber adapter recognizes known Jio Home Gateway page titles. Identification is a hint. It cannot authenticate the provider or distinguish every Jio product. Unknown titles, blocked HTTP and other gateways use the generic adapter.
+* Every five minutes and on a network change, the engine requests the private gateway's public HTTP root directly. It reads up to 16 KiB in memory without credentials, cookies or redirects. Every ten seconds it samples the neighbor cache and attempts one ICMP echo to the private gateway. A missing ping response can mean the gateway filters ICMP.
+* The default mode has no browser integration or pipe listener. Neither adapter reads the authenticated router client table or provider balance. The Windows traffic counters include only this PC. Router-wide clients and billed usage remain separate capabilities.
+
+The adapter contract in `src/engine.rs` maps a public identification hint to a profile. The worker publishes network-scoped reports. The Rune view in `src/router.rs` rejects stale data via the state update in `src/main.rs`. Use `--scene router` for a synthetic preview.
+
+![Router view with synthetic data](router.png)
+
+## Optional browser companion
 
 Linkglass Sync is an experimental Chrome companion for Windows. It reads the selected JioFiber allowance summary and the connected-client table on your gateway. The PC traffic chart is independent of the provider's data totals.
 
-1. Build with `cargo build --locked` or extract the entire Windows workflow artifact. In that folder run `.\install.ps1` in PowerShell to register the native host for your user account. Start `target\debug\linkglass.exe` and choose **Home network**.
+1. Build with `cargo build --locked` or extract the entire Windows workflow artifact. In that folder run `.\install.ps1` in PowerShell to register the native host for your user account. Start `target\debug\linkglass.exe --companion` for the optional Home network view.
 2. In Google Chrome open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select the `extension` folder. Pin Linkglass Sync.
 3. Sign in to [Jio.com](https://www.jio.com/) in a dedicated tab. Select the Fiber account and open [My Plans](https://www.jio.com/help/faq/jiofiber/services/jiocentrex/how-do-i-check-my-jiofiber-plan-balance-validity/). Highlight the summary including the Used or Remaining label and values. Choose **Pair JioFiber usage** in the extension.
 4. Sign in to the current gateway in a second dedicated tab on your trusted network. Open the connected clients table, show all rows, highlight that table and choose **Pair router devices**. Compare the count to the gateway. The extension checks for a total when recognized. Entries need an IPv4 or MAC address. The count can be incomplete if a router paginates or hides devices.
