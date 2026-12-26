@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
+mod engine;
 mod home;
+mod router;
 mod sync;
 use rune::{AppSpec, Color, Cx, El, TextStyle, col, el, row, text};
 use std::{
@@ -49,6 +51,10 @@ struct State {
     demo: bool,
     ready: bool,
     totals: bool,
+    reports: Option<mpsc::Receiver<engine::Report>>,
+    report: Option<engine::Report>,
+    router_open: bool,
+    page: usize,
     home: home::Home,
     home_open: bool,
     version: u64,
@@ -57,8 +63,10 @@ struct State {
 impl State {
     fn update(&mut self, time: Instant, next: Option<Sample>) {
         self.ready = true;
-        let identity = |a: Sample| (a.index, a.gateway, a.ssid);
+        let identity = |a: Sample| engine::key(&a);
         if self.current.map(|(_, a)| identity(a)) != next.map(identity) {
+            self.report = None;
+            self.page = 0;
             self.home = home::Home::default();
             self.version += 1;
         }
@@ -92,10 +100,18 @@ fn setup(s: &mut State, wake: rune::Waker) {
     }
     let (tx, rx) = mpsc::channel();
     s.rx = Some(rx);
-    s.inbox = Some(sync::listen());
+    let (measure, reports) = engine::start();
+    s.reports = Some(reports);
+    if std::env::args().any(|a| a == "--companion") {
+        s.inbox = Some(sync::listen());
+        s.home_open = true;
+    } else {
+        s.router_open = true;
+    }
     std::thread::spawn(move || {
         loop {
             let sample = read();
+            let _ = measure.send(sample);
             if tx.send((Instant::now(), sample)).is_err() {
                 break;
             }
@@ -196,17 +212,31 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         header.child(
             home::button(
                 "home",
-                if s.home_open {
-                    "Back to PC"
-                } else {
+                if s.router_open || s.home_open {
+                    "This PC"
+                } else if s.inbox.is_some() {
                     "Home network"
+                } else {
+                    "Router"
                 },
             )
-            .on_press(|s: &mut State| s.home_open = !s.home_open),
+            .on_press(|s: &mut State| {
+                if s.inbox.is_some() || s.home_open {
+                    s.home_open = !s.home_open;
+                } else {
+                    s.router_open = !s.router_open;
+                }
+            }),
         ),
     );
     if s.home_open {
         body = body.child(home::panel(s));
+    } else if s.router_open && s.current.is_some() {
+        if let (Some((_, a)), Some(r)) = (s.current, &s.report) {
+            body = body.child(router::panel(s, &a, r));
+        } else {
+            body = body.child(label("Reading gateway and local network…", 21., WHITE));
+        }
     } else if let Some((_, a)) = s.current {
         let ssid = string(&a.ssid);
         let name = if !ssid.is_empty() {
@@ -340,7 +370,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .child(pair("Primary DNS", string(&a.dns))),
             )
             .child(label(
-                "Pair your router and JioFiber tabs with Linkglass Sync to refresh Home network.",
+                "Traffic totals on this screen cover this PC only.",
                 14.,
                 MUTED,
             ));
@@ -368,7 +398,11 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 fn main() {
     rune::run(AppSpec {
         min_size: Some((966., 650.)),
-        scenes: &[("demo", demo), ("home", home::preview)],
+        scenes: &[
+            ("demo", demo),
+            ("home", home::preview),
+            ("router", router::preview),
+        ],
         setup: Some(setup),
         poll: Some(|s: &mut State, _, tx| {
             if s.demo {
@@ -376,6 +410,17 @@ fn main() {
             }
             if let Some((t, a)) = s.rx.as_ref().and_then(|r| r.try_iter().last()) {
                 s.update(t, a);
+                if let Some(report) = s.reports.as_ref().and_then(|r| r.try_iter().last()) {
+                    if a.is_some_and(|sample| engine::key(&sample) == report.network) {
+                        s.page = s.page.min(
+                            report
+                                .peers
+                                .as_ref()
+                                .map_or(0, |p| p.len().saturating_sub(1) / 5),
+                        );
+                        s.report = Some(report);
+                    }
+                }
                 if let Some(msg) = s.inbox.as_ref().and_then(|rx| rx.try_recv().ok()) {
                     let accepted = s
                         .current

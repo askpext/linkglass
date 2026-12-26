@@ -108,3 +108,89 @@ extern "C" void reply_sync(HANDLE pipe, BYTE result) {
     DisconnectNamedPipe(pipe);
     CloseHandle(pipe);
 }
+
+#include <icmpapi.h>
+#include <winhttp.h>
+
+struct LanEntry {
+    BYTE ip[4], mac[6], state;
+};
+static_assert(sizeof(LanEntry) == 11);
+
+// Only read entries Windows already learned on the selected interface.
+extern "C" int lan_entries(UINT64 luid, LanEntry* rows, int capacity) {
+    MIB_IPNET_TABLE2* table{};
+    if (GetIpNetTable2(AF_INET, &table) != NO_ERROR) return -1;
+    int n = 0;
+    for (ULONG i = 0; i < table->NumEntries && n < capacity; ++i) {
+        const auto& r = table->Table[i];
+        if (r.InterfaceLuid.Value != luid || r.PhysicalAddressLength != 6 ||
+            r.State == NlnsIncomplete || r.State == NlnsUnreachable ||
+            r.State == NlnsPermanent || (r.PhysicalAddress[0] & 1)) continue;
+        auto& out = rows[n++];
+        memcpy(out.ip, &r.Address.Ipv4.sin_addr, 4);
+        memcpy(out.mac, r.PhysicalAddress, 6);
+        out.state = r.State == NlnsReachable ? 1 : 0;
+    }
+    FreeMibTable(table);
+    return n;
+}
+
+static bool local_route(const Sample* s, IN_ADDR& gateway) {
+    if (InetPtonA(AF_INET, s->gateway, &gateway) != 1) return false;
+    const auto& ip = gateway.S_un.S_un_b;
+    if (!(ip.s_b1 == 10 || (ip.s_b1 == 192 && ip.s_b2 == 168) ||
+          (ip.s_b1 == 172 && ip.s_b2 >= 16 && ip.s_b2 <= 31))) return false;
+    NET_LUID id{};
+    id.Value = s->index;
+    ULONG wanted{}, actual{};
+    return !ConvertInterfaceLuidToIndex(&id, &wanted) &&
+        !GetBestInterface(gateway.S_un.S_addr, &actual) && wanted == actual;
+}
+
+extern "C" int gateway_delay(const Sample* s) {
+    IN_ADDR gateway{}, source{};
+    if (!local_route(s, gateway) || InetPtonA(AF_INET, s->local, &source) != 1) return -1;
+    HANDLE h = IcmpCreateFile();
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    alignas(ICMP_ECHO_REPLY) BYTE buffer[sizeof(ICMP_ECHO_REPLY) + 64]{};
+    char payload[] = "Linkglass";
+    DWORD n = IcmpSendEcho2Ex(h, nullptr, nullptr, nullptr, source.S_un.S_addr,
+        gateway.S_un.S_addr, payload, sizeof(payload), nullptr, buffer, sizeof(buffer), 700);
+    IcmpCloseHandle(h);
+    auto reply = reinterpret_cast<ICMP_ECHO_REPLY*>(buffer);
+    return n && reply->Status == IP_SUCCESS && reply->Address == gateway.S_un.S_addr
+        ? static_cast<int>(reply->RoundTripTime) : -1;
+}
+
+struct Http {
+    HINTERNET handle;
+    ~Http() { if (handle) WinHttpCloseHandle(handle); }
+};
+
+// Bounded public landing page only. Never send Windows credentials or follow redirects.
+extern "C" DWORD gateway_page(const Sample* s, BYTE* out, DWORD capacity) {
+    IN_ADDR gateway{};
+    wchar_t host[48]{};
+    if (!local_route(s,gateway) || !InetNtopW(AF_INET,&gateway,host,48)) return 0;
+    Http session{WinHttpOpen(L"Linkglass",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+    if (!session.handle || !WinHttpSetTimeouts(session.handle,1000,1200,1200,1200)) return 0;
+    Http connection{WinHttpConnect(session.handle,host,INTERNET_DEFAULT_HTTP_PORT,0)};
+    if (!connection.handle) return 0;
+    Http request{WinHttpOpenRequest(connection.handle,L"GET",L"/",nullptr,nullptr,nullptr,0)};
+    DWORD disable = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
+    if (!request.handle || !WinHttpSetOption(request.handle,WINHTTP_OPTION_DISABLE_FEATURE,&disable,sizeof(disable))
+        || !WinHttpSendRequest(request.handle,nullptr,0,nullptr,0,0,0)
+        || !WinHttpReceiveResponse(request.handle,nullptr)) return 0;
+    DWORD code{}, size=sizeof(code);
+    if (!WinHttpQueryHeaders(request.handle,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+        nullptr,&code,&size,nullptr) || code!=200) return 0;
+    DWORD total=0;
+    const auto start=GetTickCount64();
+    while(total<capacity && GetTickCount64()-start<1500) {
+        DWORD received{};
+        if (!WinHttpReadData(request.handle,out+total,capacity-total,&received) || !received) break;
+        total+=received;
+    }
+    return total;
+}
