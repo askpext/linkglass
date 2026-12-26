@@ -54,6 +54,7 @@ struct State {
     reports: Option<mpsc::Receiver<engine::Report>>,
     report: Option<engine::Report>,
     router_open: bool,
+    portal_error: bool,
     page: usize,
     home: home::Home,
     home_open: bool,
@@ -200,6 +201,23 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .gap(12.)
         .center_y()
         .child(el().size(604., 32.).child(brand));
+    if s.router_open
+        && s.report
+            .as_ref()
+            .is_some_and(|r| r.profile.account == engine::Access::Provider)
+        && !s.demo
+    {
+        header = header.child(
+            home::button("jio", "Jio account").on_press(|s: &mut State| {
+                s.portal_error = std::env::current_exe()
+                    .and_then(|exe| {
+                        let portal = exe.with_file_name("Linkglass.Jio.exe");
+                        std::process::Command::new(portal).spawn()
+                    })
+                    .is_err();
+            }),
+        );
+    }
     if s.home_open {
         header = header.child(
             home::button("clear", "Clear both").on_press(|s: &mut State| {

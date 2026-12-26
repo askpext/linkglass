@@ -8,6 +8,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+      - name: Compile the isolated Jio account window and test navigation rules
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.3912.50 -Source https://api.nuget.org/v3/index.json -NonInteractive -OutputDirectory target/packages
+          if ($LASTEXITCODE) { throw "WebView2 SDK unavailable" }
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe" portal/Linkglass.Jio.proj "/p:SdkRoot=$PWD\target\packages\Microsoft.Web.WebView2.1.0.3912.50"
+          if ($LASTEXITCODE) { throw "Account window build failed" }
+          & target/debug/Linkglass.Jio.exe --test | Out-Null
+          if ($LASTEXITCODE) { throw "Navigation rule test failed" }
       - run: node sync-test.mjs
       - run: cargo build --locked --bin linkglass-sync
       - run: cargo test --locked
@@ -22,6 +30,9 @@ jobs:
           name: Linkglass-Windows-x64
           path: |
             target/debug/linkglass.exe
+            target/debug/Linkglass.Jio.exe
+            target/debug/*WebView2*.dll
+            target/debug/WebView2-*.txt
             target/debug/linkglass-sync.exe
             extension/
             install.ps1

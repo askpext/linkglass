@@ -95,7 +95,8 @@ pub fn panel(s: &State, a: &Sample, r: &Report) -> El {
         _ => "Full client list unavailable",
     };
     let quota = match r.profile.account {
-        Access::Provider => "JioFiber usage requires account access",
+        Access::Provider if s.portal_error => "Missing account window. Check app installation.",
+        Access::Provider => "Open Jio account for My Plans and Check Usage",
         _ => "Plan usage unavailable from this gateway",
     };
     let limits = card(928., 78.).child(

@@ -1,0 +1,17 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <SdkRoot>$(USERPROFILE)\.nuget\packages\microsoft.web.webview2\1.0.3912.50</SdkRoot>
+    <Bin Condition="'$(Bin)'==''">$(MSBuildProjectDirectory)\..\target\debug</Bin>
+  </PropertyGroup>
+  <ItemGroup>
+    <Refs Include="$(SdkRoot)\lib\net462\Microsoft.Web.WebView2.Core.dll;$(SdkRoot)\lib\net462\Microsoft.Web.WebView2.WinForms.dll" />
+    <Runtime Include="@(Refs);$(SdkRoot)\runtimes\win-x64\native\WebView2Loader.dll" />
+  </ItemGroup>
+  <Target Name="Build">
+    <MakeDir Directories="$(Bin)" />
+    <Csc Sources="JioWindow.cs" References="@(Refs);System.Windows.Forms.dll;System.Drawing.dll" Platform="x64" TargetType="winexe" OutputAssembly="$(Bin)\Linkglass.Jio.exe" Optimize="true" />
+    <Copy SourceFiles="@(Runtime)" DestinationFolder="$(Bin)" />
+    <Copy SourceFiles="$(SdkRoot)\LICENSE.txt;$(SdkRoot)\NOTICE.txt" DestinationFiles="$(Bin)\WebView2-LICENSE.txt;$(Bin)\WebView2-NOTICE.txt" />
+  </Target>
+</Project>
+
