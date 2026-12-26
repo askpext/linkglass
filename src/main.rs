@@ -113,10 +113,19 @@ fn demo(s: &mut State) {
         .collect();
 }
 fn rgb(v: u32) -> Color {
+    // Rune takes linear RGB, while the palette uses sRGB hex values.
+    let linear = |byte: u32| {
+        let v = byte as f32 / 255.;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
     Color {
-        r: (v >> 16) as f32 / 255.,
-        g: ((v >> 8) & 255) as f32 / 255.,
-        b: (v & 255) as f32 / 255.,
+        r: linear(v >> 16),
+        g: linear((v >> 8) & 255),
+        b: linear(v & 255),
         a: 1.,
     }
 }
