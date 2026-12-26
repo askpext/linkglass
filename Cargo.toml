@@ -4,7 +4,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+default-run = "linkglass"
+
 [dependencies]
+serde_json = "1"
 rune = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
 
 [build-dependencies]

@@ -18,5 +18,8 @@ jobs:
           name: Linkglass-Windows-x64
           path: |
             target/debug/linkglass.exe
+            target/debug/linkglass-sync.exe
+            extension/
+            install.ps1
             preview.png
             tree.json

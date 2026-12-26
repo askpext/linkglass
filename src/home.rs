@@ -6,6 +6,7 @@ pub(super) struct Home {
     devices: Vec<(String, String, String)>,
     usage: Vec<String>,
     page: usize,
+    live: [bool; 2],
     error: &'static str,
     devices_at: Option<Instant>,
     usage_at: Option<Instant>,
@@ -56,6 +57,55 @@ fn amount(line: &str) -> bool {
 }
 
 impl Home {
+    pub(super) fn sync(&mut self, data: &[u8], gateway: &str) -> bool {
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(data) else {
+            return false;
+        };
+        let usage = match v["kind"].as_str() {
+            Some("usage") if matches!(v["source"].as_str(), Some("www.jio.com" | "jio.com")) => {
+                true
+            }
+            Some("devices") if !gateway.is_empty() && v["source"].as_str() == Some(gateway) => {
+                false
+            }
+            _ => return false,
+        };
+        let Some(rows) = v["rows"].as_array() else {
+            return false;
+        };
+        let mut lines = Vec::new();
+        for row in rows {
+            let Some(line) = row.as_str() else {
+                return false;
+            };
+            if line.chars().any(char::is_control)
+                || if usage {
+                    !amount(line)
+                } else {
+                    device(line).is_none()
+                }
+            {
+                return false;
+            }
+            lines.push(line);
+        }
+        let page = self.page;
+        if !usage && lines.is_empty() && v["count"] == 0 {
+            self.devices.clear();
+            self.devices_at = Some(Instant::now());
+            self.error = "";
+        } else {
+            self.import(&lines.join("\n"), usage);
+        }
+        if !self.error.is_empty() {
+            return false;
+        }
+        if !usage {
+            self.page = page.min(self.devices.len().saturating_sub(1) / 7);
+        }
+        self.live[usage as usize] = true;
+        true
+    }
     fn import(&mut self, input: &str, usage: bool) {
         self.error = "";
         if input.len() > 131072 {
@@ -103,6 +153,7 @@ impl Home {
                 self.error = "Copy 1–3 usage lines with units such as MB or GB.";
                 return;
             }
+            self.live[1] = false;
             self.usage = result;
             self.usage_at = Some(Instant::now());
         } else {
@@ -111,6 +162,7 @@ impl Home {
                 self.error = "Copy one device per line with an IP or MAC address.";
                 return;
             }
+            self.live[0] = false;
             self.devices = devices;
             self.page = 0;
             self.devices_at = Some(Instant::now());
@@ -118,9 +170,17 @@ impl Home {
     }
 }
 
-fn age(at: Option<Instant>) -> String {
+fn age(at: Option<Instant>, live: bool) -> String {
     at.map_or("No snapshot".into(), |at| {
-        format!("Imported {} min ago", at.elapsed().as_secs() / 60)
+        let mins = at.elapsed().as_secs() / 60;
+        let state = if !live {
+            "Imported"
+        } else if mins >= 4 {
+            "Stale"
+        } else {
+            "Synced"
+        };
+        format!("{state} {mins} min ago")
     })
 }
 pub(super) fn button(key: &'static str, title: &'static str) -> El {
@@ -160,7 +220,7 @@ pub(super) fn panel(s: &State) -> El {
             )
             .child(
                 el().size(190., 24.)
-                    .child(label(age(h.usage_at), 14., MUTED)),
+                    .child(label(age(h.usage_at, h.live[1]), 14., MUTED)),
             )
             .child(paste(true)),
     );
@@ -172,7 +232,7 @@ pub(super) fn panel(s: &State) -> El {
                 WHITE,
             ))
             .child(label(
-                "Copy just the balance or usage summary with units, then select Paste usage.",
+                "In Chrome, select Linkglass Sync and pair the JioFiber summary. Keep the tab open.",
                 15.,
                 MUTED,
             ));
@@ -193,14 +253,29 @@ pub(super) fn panel(s: &State) -> El {
             )))
             .child(
                 el().size(190., 24.)
-                    .child(label(age(h.devices_at), 14., MUTED)),
+                    .child(label(age(h.devices_at, h.live[0]), 14., MUTED)),
             )
             .child(paste(false)),
     );
-    if h.devices.is_empty() {
-        table=table.child(label("Copy the connected clients table from your router, then select Paste devices.",16.,WHITE))
-        .child(label("Each row needs an IP or MAC address. Use Windows Snipping Tool text actions for screenshots.",14.,MUTED))
-        .child(label("In MyJio, look under Home  /  My Device  /  Connected Devices.",15.,BLUE));
+    if h.devices.is_empty() && h.live[0] {
+        table = table.child(label("No clients reported by gateway", 16., WHITE));
+    } else if h.devices.is_empty() {
+        table = table
+            .child(label(
+                "Open the gateway shown on the PC page and sign in. Open Connected Devices.",
+                16.,
+                WHITE,
+            ))
+            .child(label(
+                "Show all rows, then pair this tab with Linkglass Sync in Chrome.",
+                14.,
+                MUTED,
+            ))
+            .child(label(
+                "Only rows published by the gateway are available.",
+                15.,
+                BLUE,
+            ));
     } else {
         let mut rows = col().size(880., 190.).gap(5.);
         for (name, ip, mac) in h.devices.iter().skip(h.page * 7).take(7) {
@@ -232,7 +307,7 @@ pub(super) fn panel(s: &State) -> El {
         table = table.child(rows).child(nav);
     }
     col().gap(14.).child(usage).child(table).child(if h.error.is_empty(){
-        label("Manual snapshots   /   Only recognized rows appear. Paste again to refresh. Closing Linkglass clears both.",14.,MUTED)
+        label("Browser sync   /   Keep paired tabs open. If stale, check sign-in and the extension status.",14.,MUTED)
     }else{label(h.error,15.,0xffad89)})
 }
 #[test]
@@ -293,4 +368,31 @@ fn paging_and_network_change() {
     rt.state.update(time + Duration::from_secs(2), Some(sample));
     assert!(rt.state.home.devices.is_empty());
     assert!(rt.state.home.usage.is_empty());
+}
+
+#[test]
+fn sync_rejects_partial_or_wrong_source() {
+    let mut h = Home::default();
+    let frame = br#"{"kind":"devices","source":"192.0.2.1","rows":["Laptop 192.0.2.2"]}"#;
+    assert!(!h.sync(frame, "192.0.2.3"));
+    assert!(h.sync(frame, "192.0.2.1"));
+    assert!(!h.sync(
+        br#"{"kind":"devices","source":"192.0.2.1","rows":["Bad row"]}"#,
+        "192.0.2.1"
+    ));
+    assert_eq!(h.devices.len(), 1);
+    assert!(h.sync(
+        br#"{"kind":"usage","source":"www.jio.com","rows":["Used 8 GB"]}"#,
+        "192.0.2.1"
+    ));
+    assert!(h.sync(
+        br#"{"kind":"usage","source":"www.jio.com","rows":["Used 9 GB"]}"#,
+        "192.0.2.1"
+    ));
+    assert_eq!(h.usage, ["Used 9 GB"]);
+    assert!(h.sync(
+        br#"{"kind":"devices","source":"192.0.2.1","rows":[],"count":0}"#,
+        "192.0.2.1"
+    ));
+    assert!(h.devices.is_empty());
 }

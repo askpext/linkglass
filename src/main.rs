@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod home;
+mod sync;
 use rune::{AppSpec, Color, Cx, El, TextStyle, col, el, row, text};
 use std::{
     sync::mpsc,
@@ -51,6 +52,7 @@ struct State {
     home: home::Home,
     home_open: bool,
     version: u64,
+    inbox: Option<mpsc::Receiver<sync::Message>>,
 }
 impl State {
     fn update(&mut self, time: Instant, next: Option<Sample>) {
@@ -90,6 +92,7 @@ fn setup(s: &mut State, wake: rune::Waker) {
     }
     let (tx, rx) = mpsc::channel();
     s.rx = Some(rx);
+    s.inbox = Some(sync::listen());
     std::thread::spawn(move || {
         loop {
             let sample = read();
@@ -337,7 +340,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .child(pair("Primary DNS", string(&a.dns))),
             )
             .child(label(
-                "Open Home network to import your router client list and JioFiber usage.",
+                "Pair your router and JioFiber tabs with Linkglass Sync to refresh Home network.",
                 14.,
                 MUTED,
             ));
@@ -373,6 +376,13 @@ fn main() {
             }
             if let Some((t, a)) = s.rx.as_ref().and_then(|r| r.try_iter().last()) {
                 s.update(t, a);
+                if let Some(msg) = s.inbox.as_ref().and_then(|rx| rx.try_recv().ok()) {
+                    let accepted = s
+                        .current
+                        .is_some_and(|(_, a)| s.home.sync(&msg.data, &string(&a.gateway)));
+
+                    let _ = msg.reply.send(accepted);
+                }
                 tx.instant();
                 return true;
             }

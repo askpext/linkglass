@@ -88,3 +88,23 @@ extern "C" bool read_network(Sample* out) {
     }
     return false;
 }
+
+// Read one local browser message. The sender receives an acknowledgement only
+// after the dashboard has accepted this exact snapshot.
+extern "C" HANDLE receive_sync(char* data, DWORD capacity, DWORD* size) {
+    HANDLE pipe = CreateNamedPipeW(LR"(\\.\pipe\Linkglass.Sync.v1)",
+        PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, 64, capacity, 0, nullptr);
+    if (pipe == INVALID_HANDLE_VALUE) return nullptr;
+    if ((ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED)
+        && ReadFile(pipe, data, capacity, size, nullptr)) return pipe;
+    CloseHandle(pipe);
+    return nullptr;
+}
+extern "C" void reply_sync(HANDLE pipe, BYTE result) {
+    DWORD sent{};
+    if (WriteFile(pipe, &result, 1, &sent, nullptr)) FlushFileBuffers(pipe);
+    DisconnectNamedPipe(pipe);
+    CloseHandle(pipe);
+}

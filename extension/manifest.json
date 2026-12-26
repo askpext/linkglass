@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Linkglass Sync",
+  "version": "0.2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqxpoas/315+QTqTK2FXcBXPeyWHdkp04HaTSGx20R8s3KxGKd2dAHE2ad55mjAK90qYA2jaJhgw7qEylBbYPoEsEHVU6R/DGhIWJCvHSuxb5+kNfcPLdOPq3gBZe3NE6o0BufFfZvP52K3BEeifv5P5YFsFCw9mW0tt8TM2dNQ93PcZSIeMxKxgf8B6J7lpfLm4nUPvmgKMt68c/e4T38CQ8o45W+ow9trX+WZwfvz39yoknWxXOcw4itOUOP8kYHbNFy6rFlFDJElgSMUcHBSLySYtpQd7XQd/4pnyA5ME1aLt3oTW+ZKGKoTC81kB37ASrQ0eoc3Xpfj9HgoHotQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "alarms",
+    "storage",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "sync.js",
+    "type": "module"
+  }
+}
