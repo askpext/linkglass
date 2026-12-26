@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod home;
 use rune::{AppSpec, Color, Cx, El, TextStyle, col, el, row, text};
 use std::{
     sync::mpsc,
@@ -47,10 +48,18 @@ struct State {
     demo: bool,
     ready: bool,
     totals: bool,
+    home: home::Home,
+    home_open: bool,
+    version: u64,
 }
 impl State {
     fn update(&mut self, time: Instant, next: Option<Sample>) {
         self.ready = true;
+        let identity = |a: Sample| (a.index, a.gateway, a.ssid);
+        if self.current.map(|(_, a)| identity(a)) != next.map(identity) {
+            self.home = home::Home::default();
+            self.version += 1;
+        }
         match (self.current, next) {
             (Some((then, a)), Some(b))
                 if a.index == b.index
@@ -168,8 +177,34 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             12.,
             MINT,
         ));
-    body = body.child(brand);
-    if let Some((_, a)) = s.current {
+    let mut header = row()
+        .gap(12.)
+        .center_y()
+        .child(el().size(604., 32.).child(brand));
+    if s.home_open {
+        header = header.child(
+            home::button("clear", "Clear both").on_press(|s: &mut State| {
+                s.home = home::Home::default();
+                s.version += 1;
+            }),
+        );
+    }
+    body = body.child(
+        header.child(
+            home::button(
+                "home",
+                if s.home_open {
+                    "Back to PC"
+                } else {
+                    "Home network"
+                },
+            )
+            .on_press(|s: &mut State| s.home_open = !s.home_open),
+        ),
+    );
+    if s.home_open {
+        body = body.child(home::panel(s));
+    } else if let Some((_, a)) = s.current {
         let ssid = string(&a.ssid);
         let name = if !ssid.is_empty() {
             ssid
@@ -293,12 +328,19 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             ))
             .child(pair("Security", string(&a.security)))
             .child(pair("Local IPv4", string(&a.local)));
-        let router = card(928.,114.)
-            .child(row().gap(32.)
-                .child(pair("Gateway",string(&a.gateway)))
-                .child(pair("DHCP server",string(&a.dhcp)))
-                .child(pair("Primary DNS",string(&a.dns))))
-            .child(label("For router settings, enter the gateway address in your browser. Check your JioFiber balance in MyJio.",14.,MUTED));
+        let router = card(928., 114.)
+            .child(
+                row()
+                    .gap(32.)
+                    .child(pair("Gateway", string(&a.gateway)))
+                    .child(pair("DHCP server", string(&a.dhcp)))
+                    .child(pair("Primary DNS", string(&a.dns))),
+            )
+            .child(label(
+                "Open Home network to import your router client list and JioFiber usage.",
+                14.,
+                MUTED,
+            ));
         body = body.child(row().gap(18.).child(traffic).child(connection))
             .child(router)
             .child(label("Windows adapter counters    ·    Updates every 2 seconds    ·    Wi-Fi details depend on Windows permissions",13.,MUTED));
