@@ -258,3 +258,38 @@ fn import_rows_and_keep_units() {
     assert!(!h.error.is_empty());
     assert_eq!(h.devices.len(), 2);
 }
+
+pub(super) fn preview(s: &mut State) {
+    demo(s);
+    s.home_open = true;
+    s.home
+        .import("Used  184.25 GB\nRemaining  3,115.75 GB", true);
+    s.home.import("Studio PC 192.0.2.42 02:00:00:00:00:42\nLiving room TV 192.0.2.10 02:00:00:00:00:10\nTablet 192.0.2.11 02:00:00:00:00:11\nOffice laptop 192.0.2.12 02:00:00:00:00:12\nPhone 192.0.2.13 02:00:00:00:00:13\nSpeaker 192.0.2.14 02:00:00:00:00:14\nConsole 192.0.2.15 02:00:00:00:00:15\nPrinter 192.0.2.16 02:00:00:00:00:16",false);
+}
+
+#[test]
+fn paging_and_network_change() {
+    let mut s = State::default();
+    preview(&mut s);
+    let mut rt = rune::Runtime::new(
+        s,
+        view,
+        (1010., 680.),
+        rune::Env {
+            system_dark: true,
+            scale: 1.,
+        },
+    );
+    rt.frame(0.);
+    let (x, y) = rt.find("next").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert_eq!(rt.state.home.page, 1);
+    assert!(rt.find("prev").is_some());
+    let (time, mut sample) = rt.state.current.unwrap();
+    sample.gateway[0] = b'2';
+    rt.state.update(time + Duration::from_secs(2), Some(sample));
+    assert!(rt.state.home.devices.is_empty());
+    assert!(rt.state.home.usage.is_empty());
+}

@@ -365,7 +365,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 fn main() {
     rune::run(AppSpec {
         min_size: Some((966., 650.)),
-        scenes: &[("demo", demo)],
+        scenes: &[("demo", demo), ("home", home::preview)],
         setup: Some(setup),
         poll: Some(|s: &mut State, _, tx| {
             if s.demo {
