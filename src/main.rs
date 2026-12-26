@@ -19,6 +19,10 @@ struct Sample {
     dns: [u8; 48],
     ssid: [u8; 33],
     wireless: bool,
+    dhcp: [u8; 48],
+    security: [u8; 24],
+    protocol: [u8; 16],
+    transmit: u64,
 }
 unsafe extern "C" {
     fn read_network(out: *mut Sample) -> bool;
@@ -95,6 +99,10 @@ fn demo(s: &mut State) {
     a.gateway[..9].copy_from_slice(b"192.0.2.1");
     a.local[..10].copy_from_slice(b"192.0.2.42");
     a.dns = a.gateway;
+    a.dhcp = a.gateway;
+    a.protocol[..7].copy_from_slice(b"Wi-Fi 5");
+    a.security[..13].copy_from_slice(b"WPA2 Personal");
+    a.transmit = 780000000;
     a.signal = 82;
     a.channel = 44;
     a.speed = 866700000;
@@ -242,7 +250,13 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(label("Connection", 20., WHITE))
             .child(pair(
                 "Adapter",
-                if a.wireless { "Wi-Fi" } else { "Ethernet" }.into(),
+                if a.protocol[0] != 0 {
+                    string(&a.protocol)
+                } else if a.wireless {
+                    "Wi-Fi".into()
+                } else {
+                    "Ethernet".into()
+                },
             ))
             .child(pair(
                 "Signal",
@@ -264,11 +278,20 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 "Receive link",
                 format!("{:.1} Mbps", a.speed as f64 / 1e6),
             ))
-            .child(pair("Local IPv4", string(&a.local)))
-            .child(pair("Primary DNS", string(&a.dns)));
-        body=body.child(row().gap(18.).child(traffic).child(connection))
-            .child(card(928.,114.).child(label(format!("Router    /    {}",string(&a.gateway)),19.,WHITE))
-            .child(label("Use the gateway address in your browser for router admin. JioFiber plan usage is available in MyJio.",14.,MUTED)))
+            .child(pair(
+                "Transmit link",
+                format!("{:.1} Mbps", a.transmit as f64 / 1e6),
+            ))
+            .child(pair("Security", string(&a.security)))
+            .child(pair("Local IPv4", string(&a.local)));
+        let router = card(928.,114.)
+            .child(row().gap(32.)
+                .child(pair("Gateway",string(&a.gateway)))
+                .child(pair("DHCP server",string(&a.dhcp)))
+                .child(pair("Primary DNS",string(&a.dns))))
+            .child(label("For router settings, enter the gateway address in your browser. Check your JioFiber balance in MyJio.",14.,MUTED));
+        body = body.child(row().gap(18.).child(traffic).child(connection))
+            .child(router)
             .child(label("Windows adapter counters    ·    Updates every 2 seconds    ·    Wi-Fi details depend on Windows permissions",13.,MUTED));
     } else {
         body = body.child(label(
@@ -324,4 +347,28 @@ fn rates_reset_on_network_change_or_counter_reset() {
     a.index = 2;
     s.update(t + Duration::from_secs(8), Some(a));
     assert!(s.history.is_empty());
+}
+
+#[test]
+fn demo_switches_between_rates_and_adapter_totals() {
+    let mut s = State::default();
+    demo(&mut s);
+    let env = rune::Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = rune::Runtime::new(s, view, (1010.0, 680.0), env);
+    rt.frame(0.0);
+    let (x, y) = rt.find("toggle").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert!(rt.state.totals);
+    assert_eq!(rt.state.history.len(), 30);
+}
+
+#[test]
+fn windows_record_layout() {
+    assert_eq!(std::mem::size_of::<Sample>(), 320);
+    assert_eq!(std::mem::offset_of!(Sample, transmit), 312);
 }

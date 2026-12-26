@@ -12,8 +12,11 @@ struct Sample {
     ULONG signal, channel;
     char gateway[48], local[48], dns[48], ssid[33];
     bool wireless;
+    char dhcp[48], security[24], protocol[16];
+    UINT64 transmit;
 };
 
+static_assert(sizeof(Sample) == 320 && offsetof(Sample, transmit) == 312);
 static void address(const SOCKET_ADDRESS& value, char* out) {
     if (value.lpSockaddr && value.lpSockaddr->sa_family == AF_INET)
         InetNtopA(AF_INET, &reinterpret_cast<sockaddr_in*>(value.lpSockaddr)->sin_addr, out, 48);
@@ -25,7 +28,22 @@ static void radio(const GUID& id, Sample& out) {
     if (WlanOpenHandle(2, nullptr, &version, &client)) return;
     void* data{};
     if (!WlanQueryInterface(client, &id, wlan_intf_opcode_current_connection, nullptr, &size, &data, nullptr)) {
-        const auto& a = static_cast<WLAN_CONNECTION_ATTRIBUTES*>(data)->wlanAssociationAttributes;
+        const auto& connection = *static_cast<WLAN_CONNECTION_ATTRIBUTES*>(data);
+        const auto& a = connection.wlanAssociationAttributes;
+        switch (a.dot11PhyType) {
+            case dot11_phy_type_ht: strcpy_s(out.protocol, "Wi-Fi 4"); break;
+            case dot11_phy_type_vht: strcpy_s(out.protocol, "Wi-Fi 5"); break;
+            case dot11_phy_type_he: strcpy_s(out.protocol, "Wi-Fi 6"); break;
+            case dot11_phy_type_eht: strcpy_s(out.protocol, "Wi-Fi 7"); break;
+        }
+        switch (connection.wlanSecurityAttributes.dot11AuthAlgorithm) {
+            case DOT11_AUTH_ALGO_80211_OPEN: strcpy_s(out.security, "Open"); break;
+            case DOT11_AUTH_ALGO_WPA_PSK: strcpy_s(out.security, "WPA Personal"); break;
+            case DOT11_AUTH_ALGO_RSNA_PSK: strcpy_s(out.security, "WPA2 Personal"); break;
+            case DOT11_AUTH_ALGO_RSNA: strcpy_s(out.security, "WPA2 Enterprise"); break;
+            case DOT11_AUTH_ALGO_WPA3_SAE: strcpy_s(out.security, "WPA3 Personal"); break;
+            case DOT11_AUTH_ALGO_OWE: strcpy_s(out.security, "Enhanced Open"); break;
+        }
         out.signal = a.wlanSignalQuality;
         memcpy(out.ssid, a.dot11Ssid.ucSSID, min(a.dot11Ssid.uSSIDLength, 32UL));
         WlanFreeMemory(data);
@@ -55,6 +73,8 @@ extern "C" bool read_network(Sample* out) {
                 out->received = row.InOctets;
                 out->sent = row.OutOctets;
                 out->speed = row.ReceiveLinkSpeed;
+                out->transmit = row.TransmitLinkSpeed;
+                address(a->Dhcpv4Server, out->dhcp);
                 out->index = row.InterfaceLuid.Value;
                 address(a->FirstGatewayAddress->Address, out->gateway);
                 address(a->FirstUnicastAddress->Address, out->local);
