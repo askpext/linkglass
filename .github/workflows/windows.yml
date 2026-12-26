@@ -1,0 +1,22 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: |
+          $p = Start-Process target/debug/linkglass.exe -ArgumentList '--scene demo --snap preview.png --tree tree.json' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path preview.png)) { throw "Preview failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linkglass-Windows-x64
+          path: |
+            target/debug/linkglass.exe
+            preview.png
+            tree.json

@@ -1,0 +1,23 @@
+[package]
+name = "linkglass"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+
+[build-dependencies]
+cc = "1"
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "8cb8f3c5e18e306a6832d56c8c88eedaedb1a1f5" }
+
+[profile.dev]
+debug = 0
+incremental = false
+
