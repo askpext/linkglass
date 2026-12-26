@@ -8,11 +8,17 @@ Rates are calculated from adapter counters every two seconds. The chart resets w
 
 ## Home network
 
-These are manual snapshots. Linkglass cannot sign in, sync in the background, or verify whether the list is complete. Windows traffic never counts toward your Jio balance here.
+Linkglass Sync is an experimental Chrome companion for Windows. It reads the selected JioFiber allowance summary and the connected-client table on your gateway. The PC traffic chart is independent of the provider's data totals.
 
-1. For [JioFiber usage](https://www.jio.com/help/faq/jiofiber/services/myjio/), sign in on Jio.com yourself. Open My Plans or Check Usage. Copy just the summary (up to three lines with KB, MB, GB or TB). Select **Home network → Paste usage**. Values retain the source units and wording.
-2. Copy your gateway's connected client table, one device per line including an IP or MAC address. Select **Paste devices**. For [MyJio](https://www.jio.com/help/faq/jiofiber/manage-jiofiber/device/how-do-i-check-how-many-devices-are-connected-to-my-jio-home-gateway/), check Home → My Device → Connected Devices. If only names appear, use a detailed view with addresses. Check the row count against the original. Rows without addresses are skipped and duplicate addresses are not merged.
-3. Paste again to replace a snapshot. The time indicates when you pasted it. **Clear both**, exiting, or a detected adapter, gateway or SSID change clears the in-memory snapshots. This does not clear Windows clipboard history. Never copy credentials, OTPs or whole account pages.
+1. Build with `cargo build --locked` or extract the entire Windows workflow artifact. In that folder run `.\install.ps1` in PowerShell to register the native host for your user account. Start `target\debug\linkglass.exe` and choose **Home network**.
+2. In Google Chrome open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select the `extension` folder. Pin Linkglass Sync.
+3. Sign in to [Jio.com](https://www.jio.com/) in a dedicated tab. Select the Fiber account and open [My Plans](https://www.jio.com/help/faq/jiofiber/services/jiocentrex/how-do-i-check-my-jiofiber-plan-balance-validity/). Highlight the summary including the Used or Remaining label and values. Choose **Pair JioFiber usage** in the extension.
+4. Sign in to the current gateway in a second dedicated tab on your trusted network. Open the connected clients table, show all rows, highlight that table and choose **Pair router devices**. Compare the count to the gateway. The extension checks for a total when recognized. Entries need an IPv4 or MAC address. The count can be incomplete if a router paginates or hides devices.
+5. Keep the tabs and Linkglass open. The extension reloads paired dashboards every two minutes. After four minutes without a successful reading, Linkglass marks the last sync stale. Look at the extension status if the dashboard changes. Use **Stop both** to stop reloads and **Clear both** in Linkglass to discard snapshots. To unregister, run `.\install.ps1 -Remove` and remove the extension in Chrome.
+
+Pairing is scoped to the open tabs and browser session. After browser restart, pair again. The sites decide when to request sign-in again. Page reload must return to the selected view. Pages inside frames, app-only data, and gateways that reset to another screen on reload may not work. [MyJio](https://www.jio.com/help/faq/jiofiber/manage-jiofiber/device/how-do-i-check-how-many-devices-are-connected-to-my-jio-home-gateway/) is the reference for checking the full device list. This is an independent integration tested with synthetic fixtures. Compatibility with a particular firmware and account layout needs live verification.
+
+**Privacy.** The extension uses temporary active-tab access, stores pairing metadata in Chrome session storage and sends parsed rows to the local app through native messaging. It does not read cookies, form values or login credentials. Select only the intended summary or table. The app holds snapshots in memory. The optional paste buttons work without Chrome.
 
 Try the synthetic home view with `--scene home`.
 

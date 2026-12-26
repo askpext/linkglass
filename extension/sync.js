@@ -12,7 +12,15 @@ async function read(kind,id,config){
   if(!frame.result)throw Error("Page unavailable");
   return frame.result;
 }
-async function send(message){
+// The desktop receiver accepts one transaction at a time, even when both
+// alarms fire together after the computer wakes up.
+let pending=Promise.resolve();
+function send(message){
+  const result=pending.then(()=>deliver(message));
+  pending=result.catch(()=>{});
+  return result;
+}
+async function deliver(message){
   const accepted=await chrome.runtime.sendNativeMessage(host,message);
   if(!accepted) throw Error(accepted===false?"Check the active gateway and selected values.":"Start Linkglass and retry.");
   return "Synced "+(message.kind==="devices"?message.rows.length+" rows · ":"")+new Date().toLocaleTimeString();
