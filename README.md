@@ -8,6 +8,8 @@ Rates are calculated from adapter counters every two seconds. The chart resets w
 
 Router-wide traffic, device lists, ISP quota and settings require separate router or ISP access. Use the gateway shown in the app in a browser on a trusted network. For JioFiber, check your plan in MyJio. Linkglass does not sign in to either service.
 
+![Linkglass dashboard with synthetic network data](preview.png)
+
 ## Build on Windows 11 x64
 
 Install stable Rust (MSVC), Visual Studio C++ Build Tools and a Windows SDK. Run `cargo test --locked` and `cargo run --locked`. For an optimized executable use `cargo build --release --locked`.
