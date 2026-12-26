@@ -42,15 +42,16 @@ fn device(line: &str) -> Option<(String, String, String)> {
 }
 
 fn amount(line: &str) -> bool {
-    let compact: String = line
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_ascii_uppercase();
+    let upper = line.to_ascii_uppercase();
     ["KB", "MB", "GB", "TB"].iter().any(|unit| {
-        compact
-            .match_indices(unit)
-            .any(|(i, _)| i > 0 && compact.as_bytes()[i - 1].is_ascii_digit())
+        upper.match_indices(unit).any(|(i, _)| {
+            let suffix = &upper[i + 2..];
+            upper[..i]
+                .trim_end()
+                .ends_with(|c: char| c.is_ascii_digit())
+                && !suffix.starts_with(|c: char| c.is_ascii_alphabetic())
+                && !suffix.trim_start().starts_with("/S")
+        })
     })
 }
 
